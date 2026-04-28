@@ -1,0 +1,69 @@
+{
+  "entities": {
+    "NGO": {
+      "title": "NGO",
+      "description": "A social impact organization.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "location": { "type": "string" },
+        "description": { "type": "string" },
+        "tier": { "enum": ["Micro", "Small", "Medium", "Large"] },
+        "website": { "type": "string", "format": "uri" },
+        "keywords": { "type": "array", "items": { "type": "string" } },
+        "contactEmail": { "type": "string", "format": "email" },
+        "ownerId": { "type": "string" },
+        "requiredSkills": { "type": "array", "items": { "type": "string" } },
+        "preferredAvailability": { "type": "array", "items": { "type": "string" } }
+      },
+      "required": ["name", "category", "location", "description", "tier", "contactEmail"]
+    },
+    "Volunteer": {
+      "title": "Volunteer",
+      "description": "An individual offering skills for social impact.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "skills": { "type": "array", "items": { "type": "string" } },
+        "location": { "type": "string" },
+        "availableHours": { "type": "number" },
+        "availability": { "type": "array", "items": { "type": "string" } },
+        "interests": { "type": "array", "items": { "type": "string" } },
+        "experienceYears": { "type": "number" },
+        "bio": { "type": "string" },
+        "userId": { "type": "string" }
+      },
+      "required": ["name", "skills", "location", "availableHours", "userId"]
+    },
+    "DataRequest": {
+      "title": "Data Request",
+      "description": "A request for partnership or data access.",
+      "type": "object",
+      "properties": {
+        "ngoId": { "type": "string" },
+        "ngoName": { "type": "string" },
+        "requesterName": { "type": "string" },
+        "requesterId": { "type": "string" },
+        "purpose": { "type": "string" },
+        "status": { "enum": ["Pending", "Approved", "Rejected"] },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ngoId", "ngoName", "requesterName", "requesterId", "purpose", "status", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/ngos/{ngoId}": {
+      "schema": "NGO",
+      "description": "Collection of Registered NGOs."
+    },
+    "/volunteers/{volunteerId}": {
+      "schema": "Volunteer",
+      "description": "Collection of Volunteer profiles."
+    },
+    "/requests/{requestId}": {
+      "schema": "DataRequest",
+      "description": "Collection of partnership and data requests."
+    }
+  }
+}

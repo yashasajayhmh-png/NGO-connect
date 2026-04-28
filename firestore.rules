@@ -1,0 +1,90 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Phase 3: Primitive Definitions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // 1. NGO Rules
+    match /ngos/{ngoId} {
+      function isValidNGO(data) {
+        return data.keys().hasAll(['name', 'category', 'location', 'description', 'tier', 'contactEmail', 'ownerId'])
+          && data.name is string && data.name.size() > 0 && data.name.size() <= 100
+          && data.category is string && data.category.size() > 0
+          && data.description is string && data.description.size() <= 1000
+          && data.ownerId == request.auth.uid;
+      }
+
+      allow read: if isSignedIn();
+      allow create: if isEmailVerified() && isValidId(ngoId) && isValidNGO(incoming());
+      allow update: if isEmailVerified() && isValidNGO(incoming()) && isOwner(existing().ownerId)
+        && incoming().ownerId == existing().ownerId;
+      allow delete: if isOwner(existing().ownerId);
+    }
+
+    // 2. Volunteer Rules
+    match /volunteers/{volunteerId} {
+      function isValidVolunteer(data) {
+        return data.keys().hasAll(['name', 'skills', 'location', 'availableHours', 'userId'])
+          && data.name is string && data.name.size() > 0
+          && data.userId == request.auth.uid;
+      }
+
+      allow read: if isSignedIn();
+      allow create: if isEmailVerified() && isValidId(volunteerId) && isValidVolunteer(incoming());
+      allow update: if isEmailVerified() && isValidVolunteer(incoming()) && isOwner(existing().userId)
+        && incoming().userId == existing().userId;
+      allow delete: if isOwner(existing().userId);
+    }
+
+    // 3. Data Requests
+    match /requests/{requestId} {
+      function isValidRequest(data) {
+        return data.keys().hasAll(['ngoId', 'ngoName', 'ngoOwnerId', 'requesterName', 'requesterId', 'purpose', 'status', 'timestamp'])
+          && data.requesterId == request.auth.uid
+          && data.status == 'Pending'
+          && data.ngoOwnerId is string;
+      }
+
+      // Check if user is either requester or NGO owner
+      // Use resource.data.ngoOwnerId directly for O(1) list queries
+      allow list: if isSignedIn() && (resource.data.requesterId == request.auth.uid || resource.data.ngoOwnerId == request.auth.uid);
+      
+      allow get: if isSignedIn() && (resource.data.requesterId == request.auth.uid || resource.data.ngoOwnerId == request.auth.uid);
+
+      allow create: if isEmailVerified() && isValidId(requestId) && isValidRequest(incoming());
+      
+      allow update: if isEmailVerified() && (
+        // Requester can cancel (Rejected) or NGO owner can approve/reject
+        (isOwner(existing().requesterId) && incoming().status == 'Rejected' && incoming().diff(existing()).affectedKeys().hasOnly(['status'])) ||
+        (isOwner(existing().ngoOwnerId) && incoming().diff(existing()).affectedKeys().hasOnly(['status']))
+      );
+    }
+  }
+}
